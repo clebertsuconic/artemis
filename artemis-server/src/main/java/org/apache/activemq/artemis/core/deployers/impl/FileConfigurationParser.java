@@ -1222,6 +1222,51 @@ public final class FileConfigurationParser extends XMLConfigurationUtil {
       }
    }
 
+   private void parseResourceQuotas(final Element e, final Configuration config) {
+      NodeList elements = e.getElementsByTagName("resource-quotas");
+
+      if (elements.getLength() != 0) {
+         Element node = (Element) elements.item(0);
+         NodeList list = node.getElementsByTagName("resource-quota");
+         for (int i = 0; i < list.getLength(); i++) {
+            org.apache.activemq.artemis.core.settings.impl.ResourceQuotaConfig quotaConfig = parseResourceQuota(list.item(i));
+            if (config.getResourceQuotas().containsKey(quotaConfig.getName())) {
+               logger.warn("Duplicate resource quota name: {}", quotaConfig.getName());
+            } else {
+               config.addResourceQuota(quotaConfig.getName(), quotaConfig);
+            }
+         }
+      }
+   }
+
+   private org.apache.activemq.artemis.core.settings.impl.ResourceQuotaConfig parseResourceQuota(final Node node) {
+      String name = getAttributeValue(node, "name");
+      org.apache.activemq.artemis.core.settings.impl.ResourceQuotaConfig quotaConfig =
+         new org.apache.activemq.artemis.core.settings.impl.ResourceQuotaConfig(name);
+
+      String maxMessageBytes = getString((Element) node, "max-message-bytes", null, NO_CHECK);
+      if (maxMessageBytes != null && !maxMessageBytes.isEmpty()) {
+         quotaConfig.setMaxMessageBytes(org.apache.activemq.artemis.utils.ByteUtil.convertTextBytes(maxMessageBytes));
+      }
+
+      Integer maxAddresses = getInteger((Element) node, "max-addresses", null, MINUS_ONE_OR_GT_ZERO);
+      if (maxAddresses != null) {
+         quotaConfig.setMaxAddresses(maxAddresses);
+      }
+
+      Integer maxQueues = getInteger((Element) node, "max-queues", null, MINUS_ONE_OR_GT_ZERO);
+      if (maxQueues != null) {
+         quotaConfig.setMaxQueues(maxQueues);
+      }
+
+      String parentName = getString((Element) node, "parent-name", null, NO_CHECK);
+      if (parentName != null && !parentName.isEmpty()) {
+         quotaConfig.setParentName(parentName);
+      }
+
+      return quotaConfig;
+   }
+
    protected Pair<String, Set<Role>> parseSecurityRoles(final Node node, final Map<String, Set<String>> roleMappings) {
       final String match = node.getAttributes().getNamedItem("match").getNodeValue();
 

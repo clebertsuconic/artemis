@@ -2048,6 +2048,75 @@ public class ConfigurationImplTest extends AbstractConfigurationTestBase {
    }
 
    @Test
+   public void testResourceQuotaViaProperties() throws Throwable {
+      ConfigurationImpl configuration = new ConfigurationImpl();
+
+      Properties properties = new Properties();
+
+      properties.put("resourceQuotas.test-quota.maxAddresses", "10");
+      properties.put("resourceQuotas.test-quota.maxQueues", "20");
+      properties.put("resourceQuotas.test-quota.maxMessageBytes", "1000000");
+      properties.put("resourceQuotas.test-quota.parentName", "parent-quota");
+
+      properties.put("addressSettings.\"test.#\".resourceQuota", "test-quota");
+
+      configuration.parsePrefixedProperties(properties, null);
+
+      assertEquals(1, configuration.getResourceQuotas().size());
+      ResourceQuotaConfig quotaConfig = configuration.getResourceQuotas().get("test-quota");
+      assertNotNull(quotaConfig);
+      assertEquals("test-quota", quotaConfig.getName());
+      assertEquals(10, quotaConfig.getMaxAddresses());
+      assertEquals(20, quotaConfig.getMaxQueues());
+      assertEquals(1000000L, quotaConfig.getMaxMessageBytes());
+      assertEquals("parent-quota", quotaConfig.getParentName());
+
+      assertEquals(1, configuration.getAddressSettings().size());
+      assertEquals("test-quota", configuration.getAddressSettings().get("test.#").getResourceQuota());
+   }
+
+   @Test
+   public void testResourceQuotaExportImport() throws Exception {
+      ConfigurationImpl configuration = new ConfigurationImpl();
+
+      ResourceQuotaConfig parentQuota = new ResourceQuotaConfig("parent-quota");
+      parentQuota.setMaxAddresses(100);
+      parentQuota.setMaxQueues(200);
+      parentQuota.setMaxMessageBytes(5000000);
+      configuration.addResourceQuota("parent-quota", parentQuota);
+
+      ResourceQuotaConfig childQuota = new ResourceQuotaConfig("child-quota");
+      childQuota.setMaxAddresses(10);
+      childQuota.setMaxQueues(20);
+      childQuota.setParentName("parent-quota");
+      configuration.addResourceQuota("child-quota", childQuota);
+
+      File exported = new File(getTestDirfile(), "broker_config_as_properties_export.txt");
+      configuration.exportAsProperties(exported);
+
+      ConfigurationImpl loadFromExport = new ConfigurationImpl();
+      loadFromExport.parseFileProperties(exported);
+
+      assertTrue(loadFromExport.getStatus().contains("\"errors\":[]"), loadFromExport.getStatus());
+
+      assertEquals(2, loadFromExport.getResourceQuotas().size());
+
+      ResourceQuotaConfig importedParent = loadFromExport.getResourceQuotas().get("parent-quota");
+      assertNotNull(importedParent);
+      assertEquals("parent-quota", importedParent.getName());
+      assertEquals(100, importedParent.getMaxAddresses());
+      assertEquals(200, importedParent.getMaxQueues());
+      assertEquals(5000000L, importedParent.getMaxMessageBytes());
+
+      ResourceQuotaConfig importedChild = loadFromExport.getResourceQuotas().get("child-quota");
+      assertNotNull(importedChild);
+      assertEquals("child-quota", importedChild.getName());
+      assertEquals(10, importedChild.getMaxAddresses());
+      assertEquals(20, importedChild.getMaxQueues());
+      assertEquals("parent-quota", importedChild.getParentName());
+   }
+
+   @Test
    public void testPagePrefetch() throws Throwable {
       ConfigurationImpl configuration = new ConfigurationImpl();
 
