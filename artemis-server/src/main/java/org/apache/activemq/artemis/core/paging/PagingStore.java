@@ -37,6 +37,7 @@ import org.apache.activemq.artemis.core.server.impl.QueueImpl;
 import org.apache.activemq.artemis.core.settings.impl.AddressFullMessagePolicy;
 import org.apache.activemq.artemis.core.settings.impl.AddressSettings;
 import org.apache.activemq.artemis.core.settings.impl.PageFullMessagePolicy;
+import org.apache.activemq.artemis.core.settings.impl.ResourceQuota;
 import org.apache.activemq.artemis.core.transaction.Transaction;
 import org.apache.activemq.artemis.utils.actors.ArtemisExecutor;
 import org.apache.activemq.artemis.utils.runnables.AtomicRunnable;
@@ -213,6 +214,9 @@ public interface PagingStore extends ActiveMQComponent, RefCountMessageListener 
    void stopPaging() throws Exception;
 
    default void purgeFolder() {
+   }
+
+   default void addStorageSize(long size) {
    }
 
    long addMessage(int bytes, boolean affectGlobal);

@@ -431,6 +431,7 @@ public final class PageSubscriptionImpl implements PageSubscription {
          tx.setContainsPersistent();
       }
 
+
    }
 
    @Override
