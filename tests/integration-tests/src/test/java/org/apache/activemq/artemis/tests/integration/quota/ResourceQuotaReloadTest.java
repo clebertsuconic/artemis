@@ -29,6 +29,7 @@ import org.apache.activemq.artemis.core.server.embedded.EmbeddedActiveMQ;
 import org.apache.activemq.artemis.core.server.impl.AddressInfo;
 import org.apache.activemq.artemis.core.server.quota.ResourceQuotaService;
 import org.apache.activemq.artemis.core.settings.impl.ResourceQuota;
+import org.apache.activemq.artemis.core.settings.impl.ResourceRoot;
 import org.apache.activemq.artemis.tests.util.ActiveMQTestBase;
 import org.apache.activemq.artemis.utils.ReusableLatch;
 import org.junit.jupiter.api.Test;
@@ -2297,8 +2298,12 @@ public class ResourceQuotaReloadTest extends ActiveMQTestBase {
          AddressInfo addr = new AddressInfo(SimpleString.of("benf.test1"), RoutingType.ANYCAST);
          embeddedActiveMQ.getActiveMQServer().addAddressInfo(addr);
 
+         ResourceRoot root = new ResourceRoot();
          // Add bytes directly to reach exactly the limit
-         quota.addSize(50000);
+         root.addSize(50000);
+
+         root.addParent(quota);
+
          long bytesBefore = quota.getCurrentMessageBytes();
          assertEquals(50000L, bytesBefore);
          assertFalse(quota.canAddBytes(1), "Should not allow more bytes at limit");

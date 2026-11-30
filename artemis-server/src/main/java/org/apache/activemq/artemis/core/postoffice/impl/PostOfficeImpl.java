@@ -1713,6 +1713,7 @@ public class PostOfficeImpl implements PostOffice, NotificationListener, Binding
       } else {
          deliveryTime = null;
       }
+      final SimpleString messageAddress = message.getAddressSimpleString();
       PagingStore owningStore = validatingOwningStore(message);
       for (Map.Entry<SimpleString, RouteContextList> entry : context.getContexListing().entrySet()) {
          final PagingStore store;
@@ -1813,10 +1814,10 @@ public class PostOfficeImpl implements PostOffice, NotificationListener, Binding
          final PagingStore owningStore = pagingManager.getPageStore(messageAddress);
          message.setOwner(owningStore);
          if (owningStore != null) {
-            owningStore.checkQuota();
+            //owningStore.checkQuota();
          }
       }
-      return message.getOwner();
+      return (PagingStore) message.getOwner();
    }
 
    public static void processReferences(List<MessageReference> refs, boolean direct) {

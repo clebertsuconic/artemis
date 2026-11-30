@@ -35,6 +35,7 @@ import org.apache.activemq.artemis.core.settings.impl.AddressFullMessagePolicy;
 import org.apache.activemq.artemis.core.settings.impl.AddressSettings;
 import org.apache.activemq.artemis.core.settings.impl.DiskFullMessagePolicy;
 import org.apache.activemq.artemis.core.settings.impl.ResourceQuota;
+import org.apache.activemq.artemis.core.settings.impl.ResourceRoot;
 import org.apache.activemq.artemis.utils.ArtemisCloseable;
 import org.apache.activemq.artemis.utils.FutureLatch;
 import org.apache.activemq.artemis.utils.SizeAwareMetric;
@@ -85,9 +86,8 @@ public abstract class AddressSizeLimiter {
 
    protected volatile boolean running = false;
 
-   protected volatile SizeAwareMetric.AggregateCallback resourceQuotaCallback;
    protected volatile ResourceQuota resourceQuota;
-   protected final SizeAwareMetric storageUsed = new SizeAwareMetric();
+   protected final ResourceRoot resourceUsed =  new ResourceRoot();
 
    protected boolean printedDropMessagesWarning;
 
@@ -100,18 +100,18 @@ public abstract class AddressSizeLimiter {
    }
 
    public synchronized void setResourceQuota(ResourceQuota quota) {
-      if (resourceQuotaCallback != null) {
-         storageUsed.removeCallback(resourceQuotaCallback);
+      if (this.resourceQuota != null) {
+         resourceUsed.removeParent(resourceQuota);
       }
       this.resourceQuota = quota;
       if (quota != null) {
-         this.resourceQuotaCallback = quota::aggregateSize;
-         storageUsed.addCallback(resourceQuotaCallback);
+         this.resourceQuota = quota;
+         resourceUsed.addParent(quota);
       }
    }
 
    public void addStorageSize(final long size) {
-      long sizeResult = storageUsed.addSize(size);
+      long sizeResult = resourceUsed.addSize(size);
       logger.info("totalSize = {} after adding {}", sizeResult, size);
    }
 
