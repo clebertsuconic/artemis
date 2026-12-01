@@ -6870,6 +6870,123 @@ public class PagingTest extends ParameterDBTestBase {
       }
    }
 
+   @TestTemplate
+   public void testPagingStopsWithEmptyPagesAfterLastPage() throws Throwable {
+      Assumptions.assumeTrue(database == Database.JOURNAL); // this test creates empty page files on disk
+
+      Configuration config = createDefaultConfig(true).setJournalSyncNonTransactional(false);
+
+      ActiveMQServer server = createServer(true, config, PAGE_SIZE, PAGE_MAX, new HashMap<>());
+      server.start();
+
+      SimpleString emptyPageQueue = SimpleString.of("emptyPageQueue");
+      Queue queue = server.createQueue(QueueConfiguration.of(emptyPageQueue).setRoutingType(RoutingType.ANYCAST));
+      queue.getPagingStore().startPaging();
+
+      ConnectionFactory factory = CFUtil.createConnectionFactory("CORE", "tcp://localhost:61616");
+
+      try (Connection connection = factory.createConnection()) {
+         Session session = connection.createSession(true, Session.AUTO_ACKNOWLEDGE);
+         MessageProducer producer = session.createProducer(session.createQueue(emptyPageQueue.toString()));
+         producer.send(session.createTextMessage("hello"));
+         session.commit();
+      }
+
+      PagingStoreImpl store = (PagingStoreImpl) queue.getPagingStore();
+      File folder = store.getFolder();
+
+      server.stop();
+
+      long lastDataPage = findOnlyPage(folder);
+      createEmptyPage(folder, lastDataPage + 1);
+      createEmptyPage(folder, lastDataPage + 2);
+
+      server.start();
+
+      Queue restartedQueue = server.locateQueue(emptyPageQueue);
+      assertNotNull(restartedQueue, "queue not found after restart");
+      final PagingStoreImpl restartedStore = (PagingStoreImpl) restartedQueue.getPagingStore();
+
+      assertEquals(3, restartedStore.getNumberOfPages(), "expected one data page and two empty pages after restart");
+      assertTrue(restartedStore.isStorePaging(), "store should still be paging with one message left");
+
+      try (Connection connection = factory.createConnection()) {
+         Session session = connection.createSession(true, Session.AUTO_ACKNOWLEDGE);
+         connection.start();
+         MessageConsumer consumer = session.createConsumer(session.createQueue(emptyPageQueue.toString()));
+         TextMessage message = (TextMessage) consumer.receive(5000);
+         assertNotNull(message, "last message not received");
+         assertEquals("hello", message.getText());
+         session.commit();
+      }
+
+      Wait.assertTrue(() -> !restartedStore.isStorePaging(), 10_000);
+      assertFalse(new File(folder, emptyPageFileName(lastDataPage + 1)).exists(), "empty page should have been removed");
+   }
+
+   @TestTemplate
+   public void testPagingStopsWhenLastQueueIsDeleted() throws Throwable {
+      Configuration config = createDefaultConfig(true).setJournalSyncNonTransactional(false);
+
+      ActiveMQServer server = createServer(true, config, PAGE_SIZE, PAGE_MAX, new HashMap<>());
+      server.start();
+
+      SimpleString emptyPageQueue = SimpleString.of("emptyPageQueue");
+      server.addAddressInfo(new AddressInfo(emptyPageQueue).addRoutingType(RoutingType.ANYCAST));
+      Queue queue = server.createQueue(QueueConfiguration.of(emptyPageQueue).setRoutingType(RoutingType.ANYCAST));
+      PagingStoreImpl store = (PagingStoreImpl) queue.getPagingStore();
+      store.startPaging();
+
+      ConnectionFactory factory = CFUtil.createConnectionFactory("CORE", "tcp://localhost:61616");
+      try (Connection connection = factory.createConnection()) {
+         Session session = connection.createSession(true, Session.AUTO_ACKNOWLEDGE);
+         MessageProducer producer = session.createProducer(session.createQueue(emptyPageQueue.toString()));
+         for (int i = 0; i < 5; i++) {
+            producer.send(session.createTextMessage("hello " + i));
+         }
+         session.commit();
+      }
+
+      assertTrue(store.isStorePaging(), "the address should be paging");
+
+      if (database == Database.JOURNAL) {
+         File folder = store.getFolder();
+         assertEquals(1, emptyPageFiles(folder).length, "the messages should be on the current page");
+      }
+
+      store.disableCleanup();
+      server.destroyQueue(emptyPageQueue);
+      store.enableCleanup();
+
+      Wait.assertFalse(store::isStorePaging, 5000, 100);
+
+      if (database == Database.JOURNAL) {
+         File folder = store.getFolder();
+         Wait.assertEquals(0, () -> emptyPageFiles(folder).length, 5000, 100);
+      }
+   }
+
+   private static String[] emptyPageFiles(File folder) {
+      String[] files = folder.list((dir, name) -> name.endsWith(".page"));
+      return files == null ? new String[0] : files;
+   }
+
+   private static long findOnlyPage(File folder) {
+      String[] files = folder.list((dir, name) -> name.endsWith(".page"));
+      assertNotNull(files);
+      assertEquals(1, files.length, "expected exactly one page file before the restart");
+      return Long.parseLong(files[0].substring(0, files[0].length() - ".page".length()));
+   }
+
+   private static void createEmptyPage(File folder, long pageId) throws IOException {
+      File file = new File(folder, emptyPageFileName(pageId));
+      assertTrue(file.createNewFile(), "could not create " + file);
+   }
+
+   private static String emptyPageFileName(long pageId) {
+      return String.format("%09d.page", pageId);
+   }
+
    private static final class DummyOperationContext implements OperationContext {
 
       private final CountDownLatch pageUp;
