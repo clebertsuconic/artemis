@@ -322,10 +322,10 @@ public final class PageSubscriptionImpl implements PageSubscription {
                   }
                }
             }
-         }
 
-         for (PageCursorInfo deletedPage : nonExistingPages) {
-            consumedPages.remove(deletedPage.pageId);
+            for (PageCursorInfo deletedPage : nonExistingPages) {
+               consumedPages.remove(deletedPage.pageId);
+            }
          }
 
          for (PageCursorInfo infoPG : completedPages) {
@@ -735,9 +735,11 @@ public final class PageSubscriptionImpl implements PageSubscription {
 
    @Override
    public void deleteCursorInfo() {
-      logger.debug("Delete consumed Paged on {} with consumedPages size = {}", pageStore.getAddress(), consumedPages.size());
-      consumedPages.forEach(this::deleteCursorInfo);
-      consumedPages.clear();
+      synchronized (consumedPages) {
+         logger.debug("Delete consumed Paged on {} with consumedPages size = {}", pageStore.getAddress(), consumedPages.size());
+         consumedPages.forEach(this::deleteCursorInfo);
+         consumedPages.clear();
+      }
    }
 
    private void deleteCursorInfo(Long page, PageCursorInfo info) {
