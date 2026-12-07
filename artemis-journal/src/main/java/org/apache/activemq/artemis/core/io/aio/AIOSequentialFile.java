@@ -121,7 +121,7 @@ public class AIOSequentialFile extends AbstractSequentialFile {
 
          if (aioFile != null) {
             if (logger.isTraceEnabled()) {
-               logger.trace("Closing file {}", file, new Exception("trace"));
+               logger.trace("Closing file {}, fd={}", file, aioFile.getFd(), new Exception("trace"));
             }
          }
 
@@ -168,7 +168,7 @@ public class AIOSequentialFile extends AbstractSequentialFile {
       try {
          aioFile = aioFactory.libaioContext.openFile(getFile(), factory.isDatasync());
          if (logger.isTraceEnabled()) {
-            logger.trace("opened file {}", getFileName(), new Exception("trace"));
+            logger.trace("opened file {} with fd= {}", getFileName(), aioFile.getFd(), new Exception("trace"));
          }
       } catch (IOException e) {
          logger.error("Error opening file: {}", getFileName());
