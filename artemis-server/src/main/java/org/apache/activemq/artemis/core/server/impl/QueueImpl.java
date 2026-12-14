@@ -2127,49 +2127,61 @@ public class QueueImpl extends CriticalComponentImpl implements Queue {
 
          if (pageIterator != null) {
             PagePosition resetPosition = null;
+            PagedReference inProcess = null;
 
-            while (pageIterator.hasNext() && !messageAction.expectedHitsReached(count)) {
-               PagedReference reference = pageIterator.next();
-               boolean matched = messageAction.match(reference);
-               boolean acted = false;
+            try {
+               while (pageIterator.hasNext() && !messageAction.expectedHitsReached(count)) {
+                  PagedReference reference = pageIterator.next();
+                  inProcess = reference;
+                  boolean matched = messageAction.match(reference);
+                  boolean acted = false;
 
-               if (matched) {
-                  acted = messageAction.actMessage(tx, reference);
-               }
-
-               if (logger.isTraceEnabled()) {
-                  logger.trace("{} matched={} act={} on reference {}, during queue iteration", count, matched, acted, reference);
-               }
-
-               if (acted) {
-                  pageIterator.remove();
-               } else if (matched && messageAction.addTailOnPagedRead()) {
-                  pageIterator.remove();
-                  addTail(reference, false);
-                  if (!needsDepage()) {
-                     ActiveMQServerLogger.LOGGER.preventQueueManagementToFloodMemory(operationName, String.valueOf(QueueImpl.this.getName()));
-                     break;
+                  if (matched) {
+                     acted = messageAction.actMessage(tx, reference);
                   }
-               } else {
-                  if (resetPosition == null) {
-                     resetPosition = reference.getPagedMessage().newPositionObject();
+
+                  if (logger.isTraceEnabled()) {
+                     logger.trace("{} matched={} act={} on reference {}, during queue iteration", count, matched, acted, reference);
+                  }
+
+                  if (acted) {
+                     pageIterator.remove();
+                  } else if (matched && messageAction.addTailOnPagedRead()) {
+                     pageIterator.remove();
+                     addTail(reference, false);
+                     if (!needsDepage()) {
+                        ActiveMQServerLogger.LOGGER.preventQueueManagementToFloodMemory(operationName, String.valueOf(QueueImpl.this.getName()));
+                        inProcess = null;
+                        break;
+                     }
+                  } else {
+                     // redeliveries are not read in page order, so this may be before the messages already skipped
+                     if (resetPosition == null || reference.getPagedMessage().getPageNumber() < resetPosition.getPageNr()) {
+                        resetPosition = reference.getPagedMessage().newPositionObject();
+                     }
+                  }
+
+                  inProcess = null;
+
+                  if (matched) {
+                     txCount++;
+                     count++;
+                  }
+
+                  if (txCount > 0 && txCount % flushLimit == 0) {
+                     tx.commit();
+                     tx = new TransactionImpl(storageManager);
+                     txCount = 0;
                   }
                }
-
-               if (matched) {
-                  txCount++;
-                  count++;
+            } finally {
+               // also when the operation failed, or the messages skipped so far would not be delivered
+               if (inProcess != null && (resetPosition == null || inProcess.getPagedMessage().getPageNumber() < resetPosition.getPageNr())) {
+                  resetPosition = inProcess.getPagedMessage().newPositionObject();
                }
-
-               if (txCount > 0 && txCount % flushLimit == 0) {
-                  tx.commit();
-                  tx = new TransactionImpl(storageManager);
-                  txCount = 0;
+               if (resetPosition != null) {
+                  pageIterator.setPosition(resetPosition);
                }
-            }
-
-            if (resetPosition != null) {
-               pageIterator.setPosition(resetPosition);
             }
          }
 

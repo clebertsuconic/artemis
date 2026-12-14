@@ -17,9 +17,9 @@
 package org.apache.activemq.artemis.core.paging.impl;
 
 import java.util.HashMap;
-import java.util.LinkedList;
-import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
 
@@ -65,7 +65,7 @@ public final class PageTransactionInfoImpl implements PageTransactionInfo {
 
    private volatile int numberOfPersistentMessages = 0;
 
-   private List<LateDelivery> lateDeliveries;
+   private Set<LateDelivery> lateDeliveries;
 
    /**
     * To be used during by the RebuildManager. When reading transactions not found transactions are marked as done.
@@ -300,10 +300,12 @@ public final class PageTransactionInfoImpl implements PageTransactionInfo {
 
          useRedelivery = true;
          if (lateDeliveries == null) {
-            lateDeliveries = new LinkedList<>();
+            lateDeliveries = new LinkedHashSet<>();
          }
-         cursor.addPendingDelivery(pagedReference.getPagedMessage());
-         lateDeliveries.add(new LateDelivery(cursor, pagedReference, iterator));
+         // an iterator that was moved back reads the message again, but it must be delivered only once
+         if (lateDeliveries.add(new LateDelivery(cursor, pagedReference, iterator))) {
+            cursor.addPendingDelivery(pagedReference.getPagedMessage());
+         }
          return true;
       }
    }
@@ -335,6 +337,19 @@ public final class PageTransactionInfoImpl implements PageTransactionInfo {
 
       public PageIterator getIterator() {
          return iterator;
+      }
+
+      @Override
+      public int hashCode() {
+         return 31 * Long.hashCode(pagedReference.getPagedMessage().getPageNumber()) + pagedReference.getPagedMessage().getMessageNumber();
+      }
+
+      @Override
+      public boolean equals(Object obj) {
+         return obj instanceof LateDelivery other &&
+            iterator == other.iterator &&
+            pagedReference.getPagedMessage().getPageNumber() == other.pagedReference.getPagedMessage().getPageNumber() &&
+            pagedReference.getPagedMessage().getMessageNumber() == other.pagedReference.getPagedMessage().getMessageNumber();
       }
    }
 

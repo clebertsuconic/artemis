@@ -1281,7 +1281,7 @@ public final class PageSubscriptionImpl implements PageSubscription {
          synchronized (PageSubscriptionImpl.this) {
             boolean match = false;
 
-            PagedReference message;
+            PagedReference message = null;
             long timeout = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DELIVERY_TIMEOUT);
 
             do {
@@ -1293,6 +1293,12 @@ public final class PageSubscriptionImpl implements PageSubscription {
                   PagedReference redelivery = redeliveries.poll();
 
                   if (redelivery != null) {
+                     if (!browsing && isRemoved(redelivery.getPagedMessage())) {
+                        // After the iterator was moved back, the message can be read from its page and be redelivered as
+                        // well, if its transaction commits in between. The other one was already removed or delivered.
+                        logger.trace("CursorIterator::redelivery {} is already removed, moving next", redelivery);
+                        continue;
+                     }
                      return redelivery;
                   } else {
                      lastDelivery = null;
@@ -1388,6 +1394,11 @@ public final class PageSubscriptionImpl implements PageSubscription {
       }
 
 
+      private boolean isRemoved(PagedMessage message) {
+         PageCursorInfo info = locatePageInfo(message.getPageNumber());
+         return info != null && info.isRemoved(message.getMessageNumber());
+      }
+
       private PagedReference internalGetNext() {
          for (;;) {
             assert currentPageIterator != null : "currentPageIterator is null";
@@ -1449,7 +1460,11 @@ public final class PageSubscriptionImpl implements PageSubscription {
             return NextResult.noElements;
          }
 
+         // only next() called by the user of the iterator changes what remove() removes. This may be another thread
+         // checking for more messages, while an operation is between its next() and remove()
+         final PagedReference delivery = currentDelivery;
          PagedReference pagedReference = next();
+         currentDelivery = delivery;
          if (pagedReference == RETRY_MARK) {
             return NextResult.retry;
          } else {
@@ -1489,10 +1504,15 @@ public final class PageSubscriptionImpl implements PageSubscription {
 
       @Override
       public synchronized void setPosition(PagePosition position) {
-         cachedNext = null;
+         long page = position.getPageNr();
+         if (cachedNext != null) {
+            // it is read again from its page, which is before the given position if it is a redelivery
+            page = Math.min(page, cachedNext.getPagedMessage().getPageNumber());
+            cachedNext = null;
+         }
          currentDelivery = null;
          lastDelivery = null;
-         initPage(position.getPageNr());
+         initPage(page);
       }
 
       @Override
