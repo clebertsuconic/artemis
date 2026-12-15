@@ -2126,7 +2126,7 @@ public class QueueImpl extends CriticalComponentImpl implements Queue {
          }
 
          if (pageIterator != null) {
-            PagePosition resetPosition = pageIterator.getPosition();
+            PagePosition resetPosition = null;
 
             try {
                while (pageIterator.hasNext() && !messageAction.expectedHitsReached(count)) {
