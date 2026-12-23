@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.apache.activemq.artemis.api.config.ActiveMQDefaultConfiguration;
 import org.apache.activemq.artemis.api.core.Pair;
 import org.apache.activemq.artemis.cli.Artemis;
+import org.apache.activemq.artemis.cli.Terminal;
 import org.apache.activemq.artemis.cli.commands.tools.LockAbstract;
 import org.apache.activemq.artemis.cli.factory.BrokerFactory;
 import org.apache.activemq.artemis.cli.factory.jmx.ManagementFactory;
@@ -87,7 +88,9 @@ public class Run extends LockAbstract {
          ManagementContextDTO managementDTO = getManagementDTO();
          managementContext = ManagementFactory.create(managementDTO, securityManager);
 
+         getActionContext().out.print(Terminal.BANNER_COLOR_UNICODE);
          Artemis.printBanner(getActionContext().out);
+         getActionContext().out.print(Terminal.CLEAR_UNICODE);
 
          addShutdownHook(broker.server.getConfigurationFile().getParentFile());
 

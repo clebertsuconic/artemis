@@ -294,7 +294,7 @@ public class Shell implements Runnable {
    }
 
    private static void printBanner() {
-      System.out.print(org.apache.activemq.artemis.cli.Terminal.INFO_COLOR_UNICODE);
+      System.out.print(org.apache.activemq.artemis.cli.Terminal.BANNER_COLOR_UNICODE);
       try {
          Artemis.printBanner(System.out);
       } catch (Exception e) {
